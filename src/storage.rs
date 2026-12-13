@@ -16,6 +16,29 @@ pub struct DailySummary {
     pub apps: Vec<AppUsage>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct WidgetPrefs {
+    pub pos_x: Option<f32>,
+    pub pos_y: Option<f32>,
+    pub locked: bool,
+    pub always_on_top: bool,
+    pub theme: String,
+    pub idle_threshold_secs: u32,
+}
+
+impl Default for WidgetPrefs {
+    fn default() -> Self {
+        Self {
+            pos_x: None,
+            pos_y: None,
+            locked: false,
+            always_on_top: false,
+            theme: "Midnight".to_string(),
+            idle_threshold_secs: 120,
+        }
+    }
+}
+
 pub struct Storage {
     conn: Connection,
 }
@@ -74,9 +97,64 @@ impl Storage {
                 PRIMARY KEY (date, exe_name)
             );
             CREATE INDEX IF NOT EXISTS idx_audio_usage_date ON audio_usage (date);
+            CREATE TABLE IF NOT EXISTS widget_prefs (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
             DELETE FROM app_usage WHERE LOWER(exe_name) IN ('screensense.exe', 'wellbeing-widget.exe');
             DELETE FROM audio_usage WHERE LOWER(exe_name) IN ('screensense.exe', 'wellbeing-widget.exe');",
         )
+    }
+
+    pub fn load_prefs(&self) -> WidgetPrefs {
+        let mut prefs = WidgetPrefs::default();
+        let Ok(mut stmt) = self.conn.prepare("SELECT key, value FROM widget_prefs") else {
+            return prefs;
+        };
+        let Ok(rows) = stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        }) else {
+            return prefs;
+        };
+
+        for row in rows.flatten() {
+            match row.0.as_str() {
+                "pos_x" => prefs.pos_x = row.1.parse().ok(),
+                "pos_y" => prefs.pos_y = row.1.parse().ok(),
+                "locked" => prefs.locked = row.1 == "true",
+                "always_on_top" => prefs.always_on_top = row.1 == "true",
+                "theme" => prefs.theme = row.1,
+                "idle_threshold_secs" => {
+                    if let Ok(v) = row.1.parse() {
+                        prefs.idle_threshold_secs = v;
+                    }
+                }
+                _ => {}
+            }
+        }
+        prefs
+    }
+
+    pub fn save_prefs(&self, prefs: &WidgetPrefs) -> Result<()> {
+        let mut entries: Vec<(&str, String)> = vec![
+            ("locked", prefs.locked.to_string()),
+            ("always_on_top", prefs.always_on_top.to_string()),
+            ("theme", prefs.theme.clone()),
+            ("idle_threshold_secs", prefs.idle_threshold_secs.to_string()),
+        ];
+        if let (Some(x), Some(y)) = (prefs.pos_x, prefs.pos_y) {
+            entries.push(("pos_x", x.to_string()));
+            entries.push(("pos_y", y.to_string()));
+        }
+
+        for (k, v) in entries {
+            self.conn.execute(
+                "INSERT INTO widget_prefs (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![k, v],
+            )?;
+        }
+        Ok(())
     }
 
     pub fn record_tick(&self, date: &str, exe_name: &str, app_name: &str, delta_secs: i64) -> Result<()> {
@@ -221,6 +299,17 @@ mod tests {
         let audio = db.get_daily_audio_summary("2026-12-13").unwrap();
         assert_eq!(audio.total_seconds, 90);
         assert_eq!(audio.apps[0].app_name, "Spotify");
+
+        let prefs = WidgetPrefs {
+            pos_x: Some(120.5),
+            pos_y: Some(240.0),
+            locked: true,
+            always_on_top: false,
+            theme: "Emerald".to_string(),
+            idle_threshold_secs: 300,
+        };
+        db.save_prefs(&prefs).unwrap();
+        assert_eq!(db.load_prefs(), prefs);
     }
 
     #[test]

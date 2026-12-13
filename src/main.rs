@@ -17,7 +17,9 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 use std::time::Duration;
-use storage::{AppUsage, Storage, format_duration, format_duration_words, today_date_str};
+use storage::{
+    AppUsage, Storage, WidgetPrefs, format_duration, format_duration_words, today_date_str,
+};
 use tray::{TrayAction, TrayState};
 
 const WIDGET_SIZE: [f32; 2] = [360.0, 248.0];
@@ -47,6 +49,15 @@ struct Theme {
 }
 
 impl ThemeKind {
+    fn from_label(label: &str) -> Self {
+        match label {
+            "Emerald" => Self::Emerald,
+            "Sunset" => Self::Sunset,
+            "Frost" => Self::LightFrost,
+            _ => Self::Midnight,
+        }
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::Midnight => "Midnight",
@@ -376,6 +387,8 @@ struct WellbeingApp {
     snapshot: Arc<Mutex<TrackerSnapshot>>,
     idle_threshold_secs: Arc<AtomicU32>,
     tray: Option<TrayState>,
+    storage: Option<Storage>,
+    prefs: WidgetPrefs,
     details_open: bool,
     visible: bool,
     always_on_top: bool,
@@ -390,18 +403,33 @@ impl WellbeingApp {
         snapshot: Arc<Mutex<TrackerSnapshot>>,
         idle_threshold_secs: Arc<AtomicU32>,
         tray: Option<TrayState>,
+        storage: Option<Storage>,
+        prefs: WidgetPrefs,
     ) -> Self {
+        let theme_kind = ThemeKind::from_label(&prefs.theme);
         Self {
             snapshot,
             idle_threshold_secs,
             tray,
+            storage,
             details_open: false,
             visible: true,
-            always_on_top: false,
-            locked: false,
+            always_on_top: prefs.always_on_top,
+            locked: prefs.locked,
             autostart: autostart::is_autostart_enabled(),
-            theme_kind: ThemeKind::Midnight,
+            theme_kind,
             desktop_attached: false,
+            prefs,
+        }
+    }
+
+    fn persist_prefs(&mut self) {
+        self.prefs.locked = self.locked;
+        self.prefs.always_on_top = self.always_on_top;
+        self.prefs.theme = self.theme_kind.label().to_string();
+        self.prefs.idle_threshold_secs = self.idle_threshold_secs.load(Ordering::Relaxed);
+        if let Some(storage) = &self.storage {
+            let _ = storage.save_prefs(&self.prefs);
         }
     }
 
@@ -753,6 +781,7 @@ impl WellbeingApp {
                             let selected = self.theme_kind == kind;
                             if ui.selectable_label(selected, kind.label()).clicked() {
                                 self.theme_kind = kind;
+                                self.persist_prefs();
                             }
                         }
                     });
@@ -772,9 +801,12 @@ impl WellbeingApp {
                                 ViewportId::ROOT,
                                 ViewportCommand::WindowLevel(level),
                             );
+                            self.persist_prefs();
                         }
 
-                        ui.checkbox(&mut self.locked, "Lock position");
+                        if ui.checkbox(&mut self.locked, "Lock position").changed() {
+                            self.persist_prefs();
+                        }
 
                         if ui
                             .checkbox(&mut self.autostart, "Start with Windows")
@@ -796,6 +828,7 @@ impl WellbeingApp {
                             let selected = current_thresh == secs;
                             if ui.selectable_label(selected, label).clicked() {
                                 self.idle_threshold_secs.store(secs, Ordering::Relaxed);
+                                self.persist_prefs();
                             }
                         }
                     });
@@ -817,6 +850,23 @@ impl eframe::App for WellbeingApp {
         if ctx.input(|i| i.viewport().minimized == Some(true)) {
             ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
         }
+
+        // Persist widget position whenever moved
+        if let Some(outer) = ctx.input(|i| i.viewport().outer_rect) {
+            let pos = outer.min;
+            if pos.x > -10000.0 && pos.y > -10000.0 {
+                let moved = match (self.prefs.pos_x, self.prefs.pos_y) {
+                    (Some(px), Some(py)) => (px - pos.x).abs() > 1.0 || (py - pos.y).abs() > 1.0,
+                    _ => true,
+                };
+                if moved {
+                    self.prefs.pos_x = Some(pos.x);
+                    self.prefs.pos_y = Some(pos.y);
+                    self.persist_prefs();
+                }
+            }
+        }
+
         self.handle_tray_events(&ctx);
         ctx.request_repaint_after(Duration::from_secs(1));
 
@@ -913,6 +963,7 @@ impl eframe::App for WellbeingApp {
 
                     if lock_btn_clicked {
                         self.locked = !self.locked;
+                        self.persist_prefs();
                     }
 
                     if !self.locked {
@@ -1057,22 +1108,40 @@ impl eframe::App for WellbeingApp {
 }
 
 fn main() -> eframe::Result<()> {
+    let storage = Storage::open_default().ok();
+    let prefs = storage
+        .as_ref()
+        .map(|s| s.load_prefs())
+        .unwrap_or_default();
+
     let snapshot = Arc::new(Mutex::new(TrackerSnapshot::default()));
-    let idle_threshold_secs = Arc::new(AtomicU32::new(120));
+    let idle_threshold_secs = Arc::new(AtomicU32::new(prefs.idle_threshold_secs));
 
     spawn_tracker_thread(Arc::clone(&snapshot), Arc::clone(&idle_threshold_secs));
 
+    let window_level = if prefs.always_on_top {
+        WindowLevel::AlwaysOnTop
+    } else {
+        WindowLevel::AlwaysOnBottom
+    };
+
+    let mut viewport = ViewportBuilder::default()
+        .with_title("ScreenSense")
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_window_level(window_level)
+        .with_inner_size(WIDGET_SIZE)
+        .with_resizable(false)
+        .with_minimize_button(false)
+        .with_maximize_button(false)
+        .with_taskbar(false);
+
+    if let (Some(x), Some(y)) = (prefs.pos_x, prefs.pos_y) {
+        viewport = viewport.with_position([x, y]);
+    }
+
     let options = eframe::NativeOptions {
-        viewport: ViewportBuilder::default()
-            .with_title("ScreenSense")
-            .with_decorations(false)
-            .with_transparent(true)
-            .with_window_level(WindowLevel::AlwaysOnBottom)
-            .with_inner_size(WIDGET_SIZE)
-            .with_resizable(false)
-            .with_minimize_button(false)
-            .with_maximize_button(false)
-            .with_taskbar(false),
+        viewport,
         ..Default::default()
     };
 
@@ -1085,6 +1154,8 @@ fn main() -> eframe::Result<()> {
                 snapshot,
                 idle_threshold_secs,
                 tray,
+                storage,
+                prefs,
             )))
         }),
     )
