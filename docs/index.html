@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>ScreenSense — Calm screen time &amp; eye-break widget for Windows</title>
+  <meta name="description" content="A native Rust Windows desktop widget that tracks active screen time separately from background audio, reminds you to rest your eyes, and stores everything locally in SQLite.">
+  <meta property="og:title" content="ScreenSense — Calm screen time &amp; eye-break widget for Windows">
+  <meta property="og:description" content="Native Rust single binary. Tracks foreground apps and WASAPI background audio separately with 20-20-20 eye-break pacing and local SQLite storage.">
+  <meta property="og:image" content="../assets/social/github-social-card.png">
+  <link rel="icon" type="image/svg+xml" href="../assets/brand/logo-mark.svg">
+  <style>
+    @layer reset, base, components;
+
+    @layer reset {
+      body, h1, h2, h3, p, ul, figure { margin: 0; }
+      img { display: block; max-width: 100%; height: auto; }
+    }
+
+    @layer base {
+      :root {
+        --bg-light: #f3f6fb;
+        --bg-dark: #0a0e17;
+        --surface-light: #ffffff;
+        --surface-dark: #121826;
+        --text-light: #0f172a;
+        --text-dark: #f8fafc;
+        --muted-light: #475569;
+        --muted-dark: #94a3b8;
+        --border-light: rgba(15, 23, 42, 0.14);
+        --border-dark: rgba(148, 163, 184, 0.22);
+        --accent-light: #0f766e;
+        --accent-dark: #34d399;
+        --accent-ink-light: #ffffff;
+        --accent-ink-dark: #052e26;
+
+        --bg: var(--bg-light);
+        --surface: var(--surface-light);
+        --text: var(--text-light);
+        --muted: var(--muted-light);
+        --border: var(--border-light);
+        --accent: var(--accent-light);
+        --accent-ink: var(--accent-ink-light);
+
+        color-scheme: light dark;
+        accent-color: var(--accent);
+        font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: var(--bg-dark);
+          --surface: var(--surface-dark);
+          --text: var(--text-dark);
+          --muted: var(--muted-dark);
+          --border: var(--border-dark);
+          --accent: var(--accent-dark);
+          --accent-ink: var(--accent-ink-dark);
+        }
+      }
+
+      @supports (color: light-dark(white, black)) {
+        :root {
+          --bg: light-dark(var(--bg-light), var(--bg-dark));
+          --surface: light-dark(var(--surface-light), var(--surface-dark));
+          --text: light-dark(var(--text-light), var(--text-dark));
+          --muted: light-dark(var(--muted-light), var(--muted-dark));
+          --border: light-dark(var(--border-light), var(--border-dark));
+          --accent: light-dark(var(--accent-light), var(--accent-dark));
+          --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+        }
+      }
+
+      @media (forced-colors: active) {
+        :root {
+          --bg: Canvas;
+          --surface: Canvas;
+          --text: CanvasText;
+          --muted: GrayText;
+          --border: CanvasText;
+          --accent: Highlight;
+          --accent-ink: HighlightText;
+        }
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+      }
+
+      a:focus-visible, button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+    }
+
+    @layer components {
+      .wrap {
+        max-width: 1080px;
+        margin-inline: auto;
+        padding-inline: 24px;
+      }
+
+      header {
+        padding-block: 24px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .nav-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: var(--text);
+        font-weight: 700;
+        font-size: 1.15rem;
+      }
+
+      .nav-links {
+        display: flex;
+        gap: 20px;
+        list-style: none;
+        padding: 0;
+      }
+
+      .nav-links a {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.95rem;
+        font-weight: 500;
+      }
+
+      .nav-links a:hover {
+        color: var(--text);
+      }
+
+      main section {
+        padding-block: 56px;
+      }
+
+      .hero {
+        display: grid;
+        gap: 24px;
+        text-align: center;
+        justify-items: center;
+      }
+
+      .hero h1 {
+        font-size: clamp(2rem, 4vw, 3.1rem);
+        line-height: 1.12;
+        letter-spacing: -0.025em;
+        max-width: 18ch;
+      }
+
+      .hero p {
+        color: var(--muted);
+        max-width: 60ch;
+        font-size: 1.1rem;
+      }
+
+      .actions {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-weight: 600;
+        text-decoration: none;
+        border: 1px solid var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      .btn.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: transparent;
+      }
+
+      .shot {
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 18px;
+        margin-top: 24px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 20px;
+      }
+
+      .card h3 {
+        font-size: 1.05rem;
+        margin-bottom: 6px;
+      }
+
+      .card p {
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+
+      h2 {
+        font-size: 1.65rem;
+        letter-spacing: -0.015em;
+        margin-bottom: 12px;
+      }
+
+      .stack {
+        display: grid;
+        gap: 28px;
+      }
+
+      footer {
+        padding-block: 32px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.9rem;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      footer a {
+        color: var(--text);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav-row">
+      <a class="brand" href="https://github.com/alwin2134/ScreenSense">
+        <img src="../assets/brand/logo-mark.svg" alt="" width="32" height="32">
+        <span>ScreenSense</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="#features">Features</a></li>
+          <li><a href="#themes">Themes</a></li>
+          <li><a href="#insights">Insights</a></li>
+          <li><a href="https://github.com/alwin2134/ScreenSense/releases">Releases</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Calm screen time &amp; eye-break widget for Windows</h1>
+      <p>Tracks active foreground applications separately from WASAPI background audio, reminds you to rest your eyes on unbroken stretches, and stores everything locally in SQLite.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/alwin2134/ScreenSense/releases/latest">Download for Windows</a>
+        <a class="btn" href="https://github.com/alwin2134/ScreenSense">View Source on GitHub</a>
+      </div>
+      <div class="shot">
+        <img src="../assets/media/hero-desktop.png" alt="ScreenSense Insights window and desktop widget running on Windows" width="1600" height="920" fetchpriority="high">
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>Built for focus, not surveillance</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Desktop Wallpaper Layer</h3>
+          <p>Renders behind normal windows via PID-verified Progman ownership, hidden from Alt+Tab and the taskbar.</p>
+        </article>
+        <article class="card">
+          <h3>Audio Split via WASAPI</h3>
+          <p>Peak audio metering counts Spotify, YouTube Music, or VLC independently so listening never inflates screen hours.</p>
+        </article>
+        <article class="card">
+          <h3>20-20-20 Eye-Break Pulse</h3>
+          <p>Tracks continuous active stretches and shows a non-blocking break pill with one-click Done or 5-minute snooze.</p>
+        </article>
+        <article class="card">
+          <h3>100% Local SQLite &amp; CSV</h3>
+          <p>Zero network sockets, zero accounts, zero telemetry. Browse any past date, ignore apps, or export full CSV history.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="themes" class="stack">
+      <div>
+        <h2>Four built-in themes</h2>
+        <div class="shot">
+          <img src="../assets/media/widget-themes.png" alt="ScreenSense desktop widget in Midnight, Emerald, Sunset, and Frost themes" width="1600" height="480" loading="lazy">
+        </div>
+      </div>
+      <div id="insights">
+        <h2>Today, History, and Settings</h2>
+        <div class="shot">
+          <img src="../assets/media/insights-tabs.png" alt="ScreenSense Insights window showing Today, History, and Settings tabs" width="1600" height="740" loading="lazy">
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>MIT License · ScreenSense for Windows</span>
+    <span><a href="https://github.com/alwin2134/ScreenSense/blob/main/PRIVACY.md">Privacy Policy</a> · <a href="https://github.com/alwin2134/ScreenSense/blob/main/CONTRIBUTING.md">Contributing</a></span>
+  </footer>
+</body>
+</html>

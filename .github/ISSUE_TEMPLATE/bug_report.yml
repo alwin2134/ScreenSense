@@ -1,0 +1,32 @@
+name: Bug report
+description: Report a crash, inaccurate tracking, or UI defect
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: ScreenSense version
+      placeholder: e.g. 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version & monitors
+      placeholder: e.g. Windows 11 24H2, dual 1440p monitors (125% scaling)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

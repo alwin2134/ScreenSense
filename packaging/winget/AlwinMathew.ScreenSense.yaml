@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.9.0.schema.json
+PackageIdentifier: AlwinMathew.ScreenSense
+PackageVersion: 0.2.0
+PackageLocale: en-US
+Publisher: Alwin Mathew
+PublisherUrl: https://github.com/alwin2134
+PublisherSupportUrl: https://github.com/alwin2134/ScreenSense/issues
+PackageName: ScreenSense
+PackageUrl: https://github.com/alwin2134/ScreenSense
+License: MIT
+LicenseUrl: https://github.com/alwin2134/ScreenSense/blob/main/LICENSE
+ShortDescription: Calm, local-first Windows desktop screen time and eye-break widget.
+Description: >-
+  ScreenSense is a native Rust Windows desktop widget that tracks active
+  screen time separately from background WASAPI audio playback, surfaces
+  optional 20-20-20 eye-break nudges, and stores everything offline in a
+  local SQLite database with CSV export.
+Moniker: screensense
+Tags:
+  - screen-time
+  - digital-wellbeing
+  - windows-widget
+  - break-reminder
+  - rust
+  - privacy
+Installers:
+  - Architecture: x64
+    InstallerType: inno
+    InstallerUrl: https://github.com/alwin2134/ScreenSense/releases/download/v0.2.0/ScreenSense-v0.2.0-windows-x64-setup.exe
+    InstallerSha256: REPLACE_WITH_RELEASE_SHA256
+ManifestType: singleton
+ManifestVersion: 1.9.0
