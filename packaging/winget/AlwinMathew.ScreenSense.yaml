@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.9.0.schema.json
 PackageIdentifier: AlwinMathew.ScreenSense
-PackageVersion: 0.2.0
+PackageVersion: 0.2.1
 PackageLocale: en-US
 Publisher: Alwin Mathew
 PublisherUrl: https://github.com/alwin2134
@@ -26,7 +26,7 @@ Tags:
 Installers:
   - Architecture: x64
     InstallerType: inno
-    InstallerUrl: https://github.com/alwin2134/ScreenSense/releases/download/v0.2.0/ScreenSense-v0.2.0-windows-x64-setup.exe
+    InstallerUrl: https://github.com/alwin2134/ScreenSense/releases/download/v0.2.1/ScreenSense-v0.2.1-windows-x64-setup.exe
     InstallerSha256: REPLACE_WITH_RELEASE_SHA256
 ManifestType: singleton
 ManifestVersion: 1.9.0

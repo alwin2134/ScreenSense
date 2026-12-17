@@ -2,6 +2,11 @@
 
 All notable changes to ScreenSense are documented in this file.
 
+## [0.2.1] - 2026-12-17
+
+### Fixed
+- Avoid self-hashing `dist/SHA256SUMS.txt` while computing release checksums in `.github/workflows/release.yml`.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

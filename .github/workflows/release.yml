@@ -39,7 +39,8 @@ jobs:
             iscc "/DMyAppVersion=$version" packaging/windows/screensense.iss
           }
 
-          Get-ChildItem dist -File | ForEach-Object {
+          $files = @(Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name)
+          $files | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)"
           } | Out-File -Encoding ascii dist/SHA256SUMS.txt

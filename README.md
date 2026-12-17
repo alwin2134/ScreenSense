@@ -53,7 +53,7 @@ Most Windows time trackers either run a local web server and browser dashboard o
 
 ## Install
 
-Download `ScreenSense-v0.2.0-windows-x64-setup.exe` or `ScreenSense-v0.2.0-windows-x64-portable.zip` from [Releases](https://github.com/alwin2134/ScreenSense/releases), or build from source with Rust (MSVC toolchain):
+Download `ScreenSense-v0.2.1-windows-x64-setup.exe` or `ScreenSense-v0.2.1-windows-x64-portable.zip` from [Releases](https://github.com/alwin2134/ScreenSense/releases), or build from source with Rust (MSVC toolchain):
 
 ```powershell
 git clone https://github.com/alwin2134/ScreenSense.git
