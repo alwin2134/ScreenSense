@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 128" fill="none">
+  <defs>
+    <linearGradient id="ss-bg-d" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172033"/>
+      <stop offset="100%" stop-color="#0B0F1A"/>
+    </linearGradient>
+    <linearGradient id="ss-arc-d" x1="28" y1="24" x2="100" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="55%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+    <linearGradient id="ss-audio-d" x1="86" y1="34" x2="102" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="10" width="108" height="108" rx="26" fill="url(#ss-bg-d)" stroke="#334155" stroke-opacity="0.65" stroke-width="2"/>
+  <circle cx="64" cy="64" r="32.5" stroke="#94A3B8" stroke-opacity="0.16" stroke-width="8.5"/>
+  <path d="M 64 31.5 A 32.5 32.5 0 1 0 93.4 77.8" stroke="url(#ss-arc-d)" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M 82.2 37.1 A 32.5 32.5 0 0 1 96.0 58.3" stroke="url(#ss-audio-d)" stroke-width="8.5" stroke-linecap="round"/>
+  <circle cx="64" cy="64" r="8" fill="#F8FAFC"/>
+  <circle cx="64" cy="64" r="13.5" stroke="#34D399" stroke-opacity="0.28" stroke-width="1.5"/>
+  <text x="140" y="64" fill="#F8FAFC" font-family="'Segoe UI Variable', 'Segoe UI', Inter, system-ui, -apple-system, sans-serif" font-size="44" font-weight="700" letter-spacing="-1.2">ScreenSense</text>
+  <text x="142" y="96" fill="#94A3B8" font-family="'Segoe UI Variable', 'Segoe UI', Inter, system-ui, -apple-system, sans-serif" font-size="16" font-weight="500" letter-spacing="0.2">Calm screen time &amp; eye-break widget for Windows</text>
+</svg>
