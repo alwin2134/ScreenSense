@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 use std::path::Path;
-use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+};
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
@@ -15,12 +18,12 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GWL_EXSTYLE, GWL_STYLE, GWLP_HWNDPARENT, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowThreadProcessId, HWND_BOTTOM, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
-    WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    EnumWindows, FindWindowW, GWL_EXSTYLE, GWL_STYLE, GWLP_HWNDPARENT, GetForegroundWindow,
+    GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, HWND_BOTTOM, SPI_GETWORKAREA,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos,
+    SystemParametersInfoW, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
 };
-use windows::core::{Interface, PCWSTR, PWSTR, w};
+use windows::core::{BOOL, Interface, PWSTR, w};
 
 #[derive(Debug, Clone)]
 pub struct ActiveApp {
@@ -130,7 +133,6 @@ unsafe fn get_active_audio_apps_inner() -> windows::core::Result<Vec<ActiveApp>>
                 continue;
             }
 
-            // Verify actual audio signal is playing (not just an open silent session)
             if let Ok(meter) = control.cast::<IAudioMeterInformation>() {
                 let peak = meter.GetPeakValue().unwrap_or(0.0);
                 if peak <= 0.0005 {
@@ -144,11 +146,11 @@ unsafe fn get_active_audio_apps_inner() -> windows::core::Result<Vec<ActiveApp>>
             let Ok(pid) = control2.GetProcessId() else {
                 continue;
             };
-            if let Some(app) = app_from_pid(pid) {
-                if !is_ignored_app(&app.exe_name) && seen.insert(app.exe_name.to_ascii_lowercase())
-                {
-                    apps.push(app);
-                }
+            if let Some(app) = app_from_pid(pid)
+                && !is_ignored_app(&app.exe_name)
+                && seen.insert(app.exe_name.to_ascii_lowercase())
+            {
+                apps.push(app);
             }
         }
 
@@ -156,16 +158,59 @@ unsafe fn get_active_audio_apps_inner() -> windows::core::Result<Vec<ActiveApp>>
     }
 }
 
-/// Attaches the widget window to the Windows desktop layer:
-/// - Marks it as a tool window (hides from Alt+Tab and taskbar)
-/// - Sets Progman as owner so Win+D (Show Desktop) does not minimize it
-/// - Places it at the bottom of the Z-order behind normal app windows
-pub fn attach_widget_to_desktop(title: &str) -> bool {
+struct EnumSearch {
+    target_pid: u32,
+    target_title: String,
+    found: Option<HWND>,
+}
+
+unsafe extern "system" fn enum_own_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
-        let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
-        let Ok(hwnd) = FindWindowW(None, PCWSTR(wide.as_ptr())) else {
-            return false;
+        let state = &mut *(lparam.0 as *mut EnumSearch);
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid != state.target_pid {
+            return BOOL(1);
+        }
+
+        let mut buf = [0u16; 256];
+        let len = GetWindowTextW(hwnd, &mut buf);
+        if len > 0 {
+            let title = String::from_utf16_lossy(&buf[..len as usize]);
+            if title == state.target_title {
+                state.found = Some(hwnd);
+                return BOOL(0);
+            }
+        }
+        BOOL(1)
+    }
+}
+
+fn find_own_window_by_title(title: &str) -> Option<HWND> {
+    unsafe {
+        let mut search = EnumSearch {
+            target_pid: std::process::id(),
+            target_title: title.to_string(),
+            found: None,
         };
+        let _ = EnumWindows(
+            Some(enum_own_window),
+            LPARAM(&mut search as *mut EnumSearch as isize),
+        );
+        search.found
+    }
+}
+
+/// Attaches the widget window owned by this process to the Windows desktop layer:
+/// - Marks it as a tool window (hides from Alt+Tab and taskbar)
+/// - Optionally sets Progman as owner so Win+D (Show Desktop) does not minimize it
+/// - Places it at the bottom of the Z-order behind normal app windows unless pinned on top
+pub fn attach_widget_to_desktop(title: &str, pin_on_top: bool) -> bool {
+    let Some(hwnd) = find_own_window_by_title(title) else {
+        return false;
+    };
+
+    unsafe {
         if hwnd.is_invalid() || hwnd.0.is_null() {
             return false;
         }
@@ -175,19 +220,20 @@ pub fn attach_widget_to_desktop(title: &str) -> bool {
         SetWindowLongPtrW(hwnd, GWL_STYLE, new_style);
 
         let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let new_ex_style =
-            (ex_style | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize);
+        let new_ex_style = (ex_style | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_ex_style);
 
-        if let Ok(progman) = FindWindowW(w!("Progman"), None) {
-            if !progman.is_invalid() && !progman.0.is_null() {
-                SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman.0 as isize);
-            }
+        if let Ok(progman) = FindWindowW(w!("Progman"), None)
+            && !progman.is_invalid()
+            && !progman.0.is_null()
+        {
+            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman.0 as isize);
         }
 
+        let z_insert = if pin_on_top { None } else { Some(HWND_BOTTOM) };
         let _ = SetWindowPos(
             hwnd,
-            Some(HWND_BOTTOM),
+            z_insert,
             0,
             0,
             0,
@@ -198,10 +244,67 @@ pub fn attach_widget_to_desktop(title: &str) -> bool {
     }
 }
 
-/// Returns true for executables that should not be counted in screen time (e.g. the widget itself).
+/// Returns the default bottom-right anchor inside the primary monitor work area.
+pub fn default_widget_position(width: f32, height: f32) -> (f32, f32) {
+    unsafe {
+        let mut work = RECT::default();
+        if SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some(&mut work as *mut RECT as *mut _),
+            Default::default(),
+        )
+        .is_ok()
+        {
+            let margin = 24.0;
+            let x = (work.right as f32 - width - margin).max(work.left as f32 + margin);
+            let y = (work.bottom as f32 - height - margin).max(work.top as f32 + margin);
+            return (x, y);
+        }
+    }
+    (48.0, 48.0)
+}
+
+/// Ensures a saved window coordinate stays visible within the nearest monitor's work area.
+pub fn clamp_widget_position(x: f32, y: f32, width: f32, height: f32) -> (f32, f32) {
+    if !x.is_finite() || !y.is_finite() {
+        return default_widget_position(width, height);
+    }
+
+    unsafe {
+        let pt = POINT {
+            x: (x + width * 0.5).round() as i32,
+            y: (y + height * 0.5).round() as i32,
+        };
+        let monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(monitor, &mut info).as_bool() {
+            let work = info.rcWork;
+            let min_x = work.left as f32;
+            let max_x = (work.right as f32 - width).max(min_x);
+            let min_y = work.top as f32;
+            let max_y = (work.bottom as f32 - height).max(min_y);
+            return (x.clamp(min_x, max_x), y.clamp(min_y, max_y));
+        }
+    }
+    default_widget_position(width, height)
+}
+
+/// Returns true for system/self executables that should never be counted as screen time.
 pub fn is_ignored_app(exe_name: &str) -> bool {
-    exe_name.eq_ignore_ascii_case("screensense.exe")
-        || exe_name.eq_ignore_ascii_case("wellbeing-widget.exe")
+    let lower = exe_name.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "screensense.exe"
+            | "wellbeing-widget.exe"
+            | "lockapp.exe"
+            | "logonui.exe"
+            | "idle.exe"
+            | "screensaver"
+    )
 }
 
 /// Maps common Windows executable names to clean, readable app names.
@@ -209,18 +312,32 @@ pub fn friendly_app_name(exe_name: &str) -> String {
     let lower = exe_name.to_ascii_lowercase();
     match lower.as_str() {
         "code.exe" => "VS Code".to_string(),
+        "cursor.exe" => "Cursor".to_string(),
+        "zed.exe" => "Zed".to_string(),
         "chrome.exe" => "Google Chrome".to_string(),
         "msedge.exe" => "Microsoft Edge".to_string(),
         "firefox.exe" => "Firefox".to_string(),
         "brave.exe" => "Brave".to_string(),
+        "arc.exe" => "Arc".to_string(),
+        "opera.exe" => "Opera".to_string(),
+        "vivaldi.exe" => "Vivaldi".to_string(),
+        "zen.exe" => "Zen Browser".to_string(),
         "windowsterminal.exe" | "wt.exe" => "Windows Terminal".to_string(),
+        "wezterm-gui.exe" => "WezTerm".to_string(),
+        "alacritty.exe" => "Alacritty".to_string(),
         "pwsh.exe" | "powershell.exe" => "PowerShell".to_string(),
         "cmd.exe" => "Command Prompt".to_string(),
         "explorer.exe" => "File Explorer".to_string(),
         "discord.exe" => "Discord".to_string(),
         "slack.exe" => "Slack".to_string(),
+        "telegram.exe" => "Telegram".to_string(),
+        "whatsapp.exe" => "WhatsApp".to_string(),
+        "zoom.exe" => "Zoom".to_string(),
         "spotify.exe" => "Spotify".to_string(),
         "vlc.exe" => "VLC".to_string(),
+        "mpv.exe" => "mpv".to_string(),
+        "mpc-hc64.exe" => "MPC-HC".to_string(),
+        "potplayermini64.exe" => "PotPlayer".to_string(),
         "applemusic.exe" => "Apple Music".to_string(),
         "musicbee.exe" => "MusicBee".to_string(),
         "foobar2000.exe" => "foobar2000".to_string(),
@@ -231,6 +348,13 @@ pub fn friendly_app_name(exe_name: &str) -> String {
         "teams.exe" | "ms-teams.exe" => "Microsoft Teams".to_string(),
         "notion.exe" => "Notion".to_string(),
         "obsidian.exe" => "Obsidian".to_string(),
+        "figma.exe" => "Figma".to_string(),
+        "blender.exe" => "Blender".to_string(),
+        "photoshop.exe" => "Photoshop".to_string(),
+        "winword.exe" => "Microsoft Word".to_string(),
+        "excel.exe" => "Microsoft Excel".to_string(),
+        "powerpnt.exe" => "PowerPoint".to_string(),
+        "steam.exe" => "Steam".to_string(),
         "screensense.exe" | "wellbeing-widget.exe" => "ScreenSense".to_string(),
         _ => {
             let stem = Path::new(exe_name)
@@ -248,21 +372,30 @@ pub fn friendly_app_name(exe_name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::friendly_app_name;
+    use super::*;
 
     #[test]
-    fn ignores_self_executable() {
-        assert!(super::is_ignored_app("screensense.exe"));
-        assert!(super::is_ignored_app("wellbeing-widget.exe"));
-        assert!(super::is_ignored_app("WELLBEING-WIDGET.EXE"));
-        assert!(!super::is_ignored_app("Code.exe"));
+    fn ignores_self_and_lock_executables() {
+        assert!(is_ignored_app("screensense.exe"));
+        assert!(is_ignored_app("wellbeing-widget.exe"));
+        assert!(is_ignored_app("LockApp.exe"));
+        assert!(is_ignored_app("LogonUI.exe"));
+        assert!(!is_ignored_app("Code.exe"));
     }
 
     #[test]
     fn maps_known_and_unknown_exes() {
         assert_eq!(friendly_app_name("Code.exe"), "VS Code");
         assert_eq!(friendly_app_name("chrome.exe"), "Google Chrome");
+        assert_eq!(friendly_app_name("Figma.exe"), "Figma");
         assert_eq!(friendly_app_name("vlc.exe"), "VLC");
         assert_eq!(friendly_app_name("mytool.exe"), "Mytool");
+    }
+
+    #[test]
+    fn clamps_non_finite_positions_to_valid_bounds() {
+        let (x, y) = clamp_widget_position(f32::NAN, -99999.0, 360.0, 268.0);
+        assert!(x.is_finite() && y.is_finite());
+        assert!(x >= 0.0 && y >= 0.0);
     }
 }

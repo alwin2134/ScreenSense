@@ -1,7 +1,11 @@
 [package]
 name = "screensense"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
+description = "Calm, local-first Windows desktop screen time and eye-break widget"
+license = "MIT"
+repository = "https://github.com/alwin2134/ScreenSense"
+readme = "README.md"
 
 [dependencies]
 chrono = "0.4.46"
@@ -9,4 +13,24 @@ directories = "6.0.0"
 eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "system_fonts"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 tray-icon = "0.28.0"
-windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Registry", "Win32_System_Variant", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading", "Win32_System_SystemInformation"] }
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+opt-level = "s"
+codegen-units = 1

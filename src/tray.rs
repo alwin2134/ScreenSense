@@ -1,36 +1,60 @@
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
+const TRAY_ICON_RGBA: &[u8] = include_bytes!("assets/tray-icon-32.rgba");
+
 pub enum TrayAction {
     ToggleVisible,
     OpenDetails,
+    TogglePaused,
+    ResetStretch,
+    ResetPosition,
     Quit,
 }
 
 pub struct TrayState {
-    _tray: TrayIcon,
+    tray: TrayIcon,
     open_details_id: MenuId,
     toggle_visible_id: MenuId,
+    toggle_paused_item: MenuItem,
+    toggle_paused_id: MenuId,
+    reset_stretch_id: MenuId,
+    reset_position_id: MenuId,
     quit_id: MenuId,
 }
 
 impl TrayState {
-    pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn new(initially_paused: bool) -> Result<Self, Box<dyn std::error::Error>> {
         let menu = Menu::new();
-        let open_details = MenuItem::new("Open Details", true, None);
+        let open_details = MenuItem::new("Open Insights", true, None);
         let toggle_visible = MenuItem::new("Show / Hide Widget", true, None);
-        let quit = MenuItem::new("Quit", true, None);
+        let pause_label = if initially_paused {
+            "Resume Tracking"
+        } else {
+            "Pause Tracking"
+        };
+        let toggle_paused_item = MenuItem::new(pause_label, true, None);
+        let reset_stretch = MenuItem::new("Reset Eye-Break Timer", true, None);
+        let reset_position = MenuItem::new("Reset Widget Position", true, None);
+        let quit = MenuItem::new("Quit ScreenSense", true, None);
 
         let open_details_id = open_details.id().clone();
         let toggle_visible_id = toggle_visible.id().clone();
+        let toggle_paused_id = toggle_paused_item.id().clone();
+        let reset_stretch_id = reset_stretch.id().clone();
+        let reset_position_id = reset_position.id().clone();
         let quit_id = quit.id().clone();
 
         menu.append(&open_details)?;
         menu.append(&toggle_visible)?;
         menu.append(&PredefinedMenuItem::separator())?;
+        menu.append(&toggle_paused_item)?;
+        menu.append(&reset_stretch)?;
+        menu.append(&reset_position)?;
+        menu.append(&PredefinedMenuItem::separator())?;
         menu.append(&quit)?;
 
-        let icon = build_tray_icon()?;
+        let icon = Icon::from_rgba(TRAY_ICON_RGBA.to_vec(), 32, 32)?;
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip("ScreenSense")
@@ -38,11 +62,25 @@ impl TrayState {
             .build()?;
 
         Ok(Self {
-            _tray: tray,
+            tray,
             open_details_id,
             toggle_visible_id,
+            toggle_paused_item,
+            toggle_paused_id,
+            reset_stretch_id,
+            reset_position_id,
             quit_id,
         })
+    }
+
+    pub fn update_status(&self, tooltip: &str, paused: bool) {
+        let _ = self.tray.set_tooltip(Some(tooltip));
+        let label = if paused {
+            "Resume Tracking"
+        } else {
+            "Pause Tracking"
+        };
+        self.toggle_paused_item.set_text(label);
     }
 
     pub fn poll_actions(&self) -> Vec<TrayAction> {
@@ -53,6 +91,12 @@ impl TrayState {
                 actions.push(TrayAction::OpenDetails);
             } else if event.id == self.toggle_visible_id {
                 actions.push(TrayAction::ToggleVisible);
+            } else if event.id == self.toggle_paused_id {
+                actions.push(TrayAction::TogglePaused);
+            } else if event.id == self.reset_stretch_id {
+                actions.push(TrayAction::ResetStretch);
+            } else if event.id == self.reset_position_id {
+                actions.push(TrayAction::ResetPosition);
             } else if event.id == self.quit_id {
                 actions.push(TrayAction::Quit);
             }
@@ -70,34 +114,4 @@ impl TrayState {
 
         actions
     }
-}
-
-/// Generates a crisp 32x32 procedural ring icon in teal/emerald.
-fn build_tray_icon() -> Result<Icon, Box<dyn std::error::Error>> {
-    let size = 32usize;
-    let mut rgba = vec![0u8; size * size * 4];
-    let center = (size as f32 - 1.0) / 2.0;
-
-    for y in 0..size {
-        for x in 0..size {
-            let dx = x as f32 - center;
-            let dy = y as f32 - center;
-            let dist = (dx * dx + dy * dy).sqrt();
-            let idx = (y * size + x) * 4;
-
-            if dist <= 13.5 && dist >= 7.5 {
-                rgba[idx] = 52;
-                rgba[idx + 1] = 211;
-                rgba[idx + 2] = 153;
-                rgba[idx + 3] = 255;
-            } else if dist < 7.5 {
-                rgba[idx] = 18;
-                rgba[idx + 1] = 24;
-                rgba[idx + 2] = 32;
-                rgba[idx + 3] = 240;
-            }
-        }
-    }
-
-    Ok(Icon::from_rgba(rgba, size as u32, size as u32)?)
 }

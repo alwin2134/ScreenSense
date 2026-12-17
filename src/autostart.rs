@@ -8,7 +8,7 @@ use windows::core::{PCWSTR, w};
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const VALUE_NAME: PCWSTR = w!("ScreenSense");
 
-/// Returns true if the current user's Run key has an entry for WellbeingWidget.
+/// Returns true if the current user's Run key has an entry for ScreenSense.
 pub fn is_autostart_enabled() -> bool {
     unsafe {
         let mut hkey = HKEY::default();
