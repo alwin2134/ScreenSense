@@ -1,40 +1,118 @@
-# ScreenSense
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-wordmark-dark.svg">
+    <img src="assets/brand/logo-wordmark-light.svg" alt="ScreenSense — Calm screen time and eye-break widget for Windows" width="460">
+  </picture>
+</p>
 
-A lightweight, privacy-first **Windows desktop digital wellbeing & screen time widget** written in Rust (`eframe`/`egui` + Win32 + WASAPI + SQLite).
+<p align="center">
+  <a href="https://github.com/alwin2134/ScreenSense/actions/workflows/ci.yml"><img src="https://github.com/alwin2134/ScreenSense/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/alwin2134/ScreenSense/releases"><img src="https://img.shields.io/github/v/release/alwin2134/ScreenSense?display_name=tag" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4" alt="Windows 10/11">
+</p>
 
-## Features
+**ScreenSense** is a local-first Windows desktop screen time and 20-20-20 eye-break widget written in Rust (`eframe` + Win32 + WASAPI + SQLite).
 
-- **Desktop Widget Layering**: Runs as a borderless `WS_EX_TOOLWINDOW` attached to the desktop (`Progman`), hidden from Alt+Tab and the taskbar, and protected from being minimized.
-- **Active Screen Time Tracking**: Tracks foreground applications via Win32 (`GetForegroundWindow`, `QueryFullProcessImageNameW`) and pauses automatically when idle (`GetLastInputInfo`). Ignores itself (`screensense.exe`).
-- **Background Music & Audio Tracking**: Uses Windows **WASAPI** (`IAudioSessionManager2`, `IAudioMeterInformation`) to track audio/music apps (Spotify, VLC, browsers, etc.) even when minimized—stored separately so screen time isn't double-counted.
-- **Separate Details Window**: Click the widget to open the full activity window with:
-  - Screen time & background audio summary cards
-  - Scrollable per-app breakdown with percentages
-  - Last 7 days bar chart
-  - **4 built-in themes**: Midnight, Emerald, Sunset, Frost
-  - **Lock position**, **Pin on top**, **Idle threshold** (`1m` / `2m` / `5m`), and **Start with Windows** (`HKCU\...\Run`) toggles
-- **100% Local Storage**: All data is stored locally in SQLite (`%LOCALAPPDATA%\screensense\usage.db`).
-- **System Tray**: Tray icon with **Open Details**, **Show / Hide Widget**, and **Quit**.
+- **7 Rust files, 6 Cargo dependencies, 7.2 MiB binary** (`7,546,880` bytes on `x86_64-pc-windows-msvc`, `cargo build --release`), zero WebView or Electron runtime, zero outbound network sockets.
+- **One-command interactive demo** (isolated in-memory SQLite, leaves `%LOCALAPPDATA%\screensense\usage.db` untouched):
 
-## Build & Run
+```powershell
+cargo run --release -- --demo --details
+```
 
-Requires Rust (Windows target):
+<p align="center">
+  <img src="assets/media/hero-desktop.png" alt="ScreenSense Insights window and desktop widget in Midnight theme" width="820">
+</p>
+
+## Why ScreenSense
+
+Most Windows time trackers either run a local web server and browser dashboard or require an 85–160 MiB Electron/.NET runtime. ScreenSense ships as one native executable that lives directly on your desktop wallpaper and keeps your data in a single local SQLite file.
+
+| Capability | Details |
+|---|---|
+| **Wallpaper-layer widget** | Attaches to `Progman` via PID-verified `EnumWindows` as a `WS_EX_TOOLWINDOW` (hidden from Alt+Tab and taskbar, survives `Win+D`) or pins on top. |
+| **Active screen vs. audio split** | Tracks foreground window executables (`GetForegroundWindow`, `QueryFullProcessImageNameW`) and pauses on input idle (`GetLastInputInfo`). Tracks active audio apps (Spotify, YouTube Music, VLC, browsers) separately via WASAPI peak metering (`IAudioMeterInformation`) so listening never inflates screen hours. |
+| **20-20-20 eye-break pacing** | Counts unbroken active focus stretches (resets on idle or system sleep/wake) and surfaces a non-blocking break strip (`Done` / `+5m` snooze) at `20m`, `45m`, `60m`, or `Off`. |
+| **Tabbed Insights window** | **Today**: daily screen goal (`4h`/`6h`/`8h`/`Off`), stretch timer, per-app breakdown with one-click ignore, live audio. **History**: browse any past date, 7-day trend & daily average, RFC-4180 CSV export, two-step history clear. **Settings**: 4 themes, startup toggle, widget lock/reset, ignored-app restore. |
+| **CLI & automation** | `--stats`, `--date YYYY-MM-DD`, `--json`, `--export-csv <path>`, `--demo`, `--db <path>`. |
+
+<p align="center">
+  <img src="assets/media/demo.gif" alt="ScreenSense animated tour across desktop themes and Today, History, Settings tabs" width="760">
+</p>
+
+## Themes & Insights
+
+<p align="center">
+  <img src="assets/media/widget-themes.png" alt="ScreenSense desktop widget in Midnight, Emerald, Sunset, and Frost themes" width="820">
+</p>
+
+<p align="center">
+  <img src="assets/media/insights-tabs.png" alt="ScreenSense Today, History, and Settings tabs" width="820">
+</p>
+
+## Install
+
+Download `ScreenSense-v0.2.0-windows-x64-setup.exe` or `ScreenSense-v0.2.0-windows-x64-portable.zip` from [Releases](https://github.com/alwin2134/ScreenSense/releases), or build from source with Rust (MSVC toolchain):
+
+```powershell
+git clone https://github.com/alwin2134/ScreenSense.git
+cd ScreenSense
+cargo test
+cargo build --release
+.\target\release\screensense.exe
+```
+
+Verify the 9 offline tests (completes in `< 1s` after initial build):
 
 ```powershell
 cargo test
-cargo run --release
 ```
 
-The compiled binary will be at `target\release\screensense.exe`.
+## CLI
 
-## Project Structure
+Because `screensense.exe` uses the Windows GUI subsystem (no console window flash on launch), pipe output in PowerShell to inspect stdout:
 
-- `src/main.rs` — `eframe`/`egui` widget, Details window, themes, and background tracker loop
-- `src/tracker.rs` — Win32 foreground app detection, idle detection, WASAPI audio sessions, and desktop layering
-- `src/storage.rs` — Local SQLite persistence (`app_usage` and `audio_usage` tables)
-- `src/tray.rs` — System tray icon and menu events
-- `src/autostart.rs` — Windows Registry `Run` key management
+```powershell
+.\target\release\screensense.exe --demo --stats | Out-Host
+```
 
-## License
+```text
+ScreenSense (2026-12-17)
+  Screen time: 3h 31m
+  Audio time:  1h 25m
 
-MIT — see [LICENSE](LICENSE).
+Top apps:
+  VS Code                1h 34m
+  Google Chrome          53m 00s
+  Windows Terminal       27m 00s
+```
+
+Export all local history to CSV:
+
+```powershell
+.\target\release\screensense.exe --export-csv .\screensense-history.csv
+```
+
+## Privacy & Limits
+
+- **100% offline**: Zero network sockets, zero accounts, zero telemetry. See [PRIVACY.md](PRIVACY.md).
+- **Executable-level only**: Records process executable names (never keystrokes, window titles, or URLs).
+- **Windows-only**: Built directly on Win32, Registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`), and WASAPI; macOS and Linux are not targeted.
+- **SQLite path**: `%LOCALAPPDATA%\screensense\usage.db` (migrates automatically from legacy `wellbeing-widget\usage.db` if present).
+
+## Repository Layout
+
+- `src/main.rs` — Tracker loop, desktop widget, and tabbed Insights UI
+- `src/ui.rs` — Theme tokens (`Midnight`, `Emerald`, `Sunset`, `Frost`), donut & weekly charts
+- `src/storage.rs` — Local SQLite schema, transactional preferences, ignored apps, CSV export
+- `src/tracker.rs` — Win32 foreground & idle detection, WASAPI metering, PID-verified `Progman` layering, monitor bounds clamping
+- `src/tray.rs` — System tray icon, live tooltip, menu actions
+- `src/autostart.rs` — Windows startup Registry entry
+- `src/cli.rs` — Command-line flags (`--stats`, `--export-csv`, `--demo`, `--db`)
+- `assets/` — Brand SVGs, Windows `.ico`, GitHub social card (`1280×640`), and showcase media
+- `packaging/` — Inno Setup script and Winget manifest template
+
+## Contributing & License
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). Licensed under MIT — see [LICENSE](LICENSE).
