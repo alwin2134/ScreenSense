@@ -3,329 +3,1335 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
-  <title>ScreenSense — Calm screen time &amp; eye-break widget for Windows</title>
-  <meta name="description" content="A native Rust Windows desktop widget that tracks active screen time separately from background audio, reminds you to rest your eyes, and stores everything locally in SQLite.">
-  <meta property="og:title" content="ScreenSense — Calm screen time &amp; eye-break widget for Windows">
-  <meta property="og:description" content="Native Rust single binary. Tracks foreground apps and WASAPI background audio separately with 20-20-20 eye-break pacing and local SQLite storage.">
+  <meta name="color-scheme" content="dark light">
+  <title>ScreenSense: Calm screen time and eye-break widget for Windows</title>
+  <meta name="description" content="A 7.2 MiB native Rust desktop widget for Windows. Tracks foreground apps separately from WASAPI background audio with 20-20-20 eye-break pacing and local SQLite storage.">
+  <meta property="og:title" content="ScreenSense: Calm screen time and eye-break widget for Windows">
+  <meta property="og:description" content="Tracks foreground apps separately from WASAPI background audio with 20-20-20 eye-break pacing and local SQLite storage.">
   <meta property="og:image" content="../assets/social/github-social-card.png">
   <link rel="icon" type="image/svg+xml" href="../assets/brand/logo-mark.svg">
   <style>
-    @layer reset, base, components;
-
-    @layer reset {
-      body, h1, h2, h3, p, ul, figure { margin: 0; }
-      img { display: block; max-width: 100%; height: auto; }
+    @font-face {
+      font-family: 'Figtree';
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      src: url(fonts/figtree.woff2) format('woff2');
+    }
+    @font-face {
+      font-family: 'JetBrains Mono';
+      font-style: normal;
+      font-weight: 400 500;
+      font-display: swap;
+      src: url(fonts/jetbrains-mono.woff2) format('woff2');
     }
 
-    @layer base {
+    @layer reset, tokens, layout, components;
+
+    @layer reset {
+      *, *::before, *::after { box-sizing: border-box; }
+      body, h1, h2, h3, p, ul, pre, figure { margin: 0; }
+      img, svg { display: block; max-width: 100%; }
+      button { font: inherit; color: inherit; cursor: pointer; }
+      a { color: inherit; }
+    }
+
+    @layer tokens {
       :root {
-        --bg-light: #f3f6fb;
-        --bg-dark: #0a0e17;
-        --surface-light: #ffffff;
-        --surface-dark: #121826;
-        --text-light: #0f172a;
-        --text-dark: #f8fafc;
-        --muted-light: #475569;
-        --muted-dark: #94a3b8;
-        --border-light: rgba(15, 23, 42, 0.14);
-        --border-dark: rgba(148, 163, 184, 0.22);
-        --accent-light: #0f766e;
-        --accent-dark: #34d399;
-        --accent-ink-light: #ffffff;
-        --accent-ink-dark: #052e26;
+        --bg-night: #080b12;
+        --bg-night-elev: #0e131f;
+        --ink-night: #f3f6fc;
+        --muted-night: #93a1b8;
+        --rule-night: rgba(148, 163, 184, 0.16);
 
-        --bg: var(--bg-light);
-        --surface: var(--surface-light);
-        --text: var(--text-light);
-        --muted: var(--muted-light);
-        --border: var(--border-light);
-        --accent: var(--accent-light);
-        --accent-ink: var(--accent-ink-light);
+        --bg-day: #f2f5fa;
+        --bg-day-surface: #ffffff;
+        --ink-day: #0f172a;
+        --muted-day: #4b5a72;
+        --rule-day: rgba(15, 23, 42, 0.11);
 
-        color-scheme: light dark;
-        accent-color: var(--accent);
-        font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-      }
+        --mint: #34d399;
+        --sky: #60a5fa;
+        --violet: #c084fc;
+        --amber: #fbbf24;
 
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: var(--bg-dark);
-          --surface: var(--surface-dark);
-          --text: var(--text-dark);
-          --muted: var(--muted-dark);
-          --border: var(--border-dark);
-          --accent: var(--accent-dark);
-          --accent-ink: var(--accent-ink-dark);
-        }
-      }
+        --font-sans: 'Figtree', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+        --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
 
-      @supports (color: light-dark(white, black)) {
-        :root {
-          --bg: light-dark(var(--bg-light), var(--bg-dark));
-          --surface: light-dark(var(--surface-light), var(--surface-dark));
-          --text: light-dark(var(--text-light), var(--text-dark));
-          --muted: light-dark(var(--muted-light), var(--muted-dark));
-          --border: light-dark(var(--border-light), var(--border-dark));
-          --accent: light-dark(var(--accent-light), var(--accent-dark));
-          --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
-        }
+        color-scheme: dark;
+        accent-color: var(--mint);
+        scrollbar-color: #334155 #080b12;
       }
 
       @media (forced-colors: active) {
         :root {
-          --bg: Canvas;
-          --surface: Canvas;
-          --text: CanvasText;
-          --muted: GrayText;
-          --border: CanvasText;
-          --accent: Highlight;
-          --accent-ink: HighlightText;
+          --bg-night: Canvas;
+          --bg-day: Canvas;
+          --ink-night: CanvasText;
+          --ink-day: CanvasText;
+          --muted-night: GrayText;
+          --muted-day: GrayText;
+          --rule-night: CanvasText;
+          --rule-day: CanvasText;
+          --mint: Highlight;
         }
+      }
+    }
+
+    @layer layout {
+      html {
+        scroll-behavior: smooth;
+        background: var(--bg-night);
       }
 
       body {
-        background: var(--bg);
-        color: var(--text);
+        font-family: var(--font-sans);
+        background: var(--bg-night);
+        color: var(--ink-night);
         line-height: 1.55;
+        overflow-x: hidden;
+        -webkit-font-smoothing: antialiased;
       }
 
-      a:focus-visible, button:focus-visible {
-        outline: 2px solid var(--accent);
+      ::selection {
+        background: rgba(52, 211, 153, 0.25);
+        color: #ffffff;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--mint);
         outline-offset: 3px;
+      }
+
+      .wrap {
+        width: min(1180px, 100% - 48px);
+        margin-inline: auto;
+      }
+
+      @media (max-width: 640px) {
+        .wrap { width: calc(100% - 32px); }
       }
     }
 
     @layer components {
-      .wrap {
-        max-width: 1080px;
-        margin-inline: auto;
-        padding-inline: 24px;
+      /* Top navigation */
+      .site-header {
+        padding-block: 20px;
+        border-bottom: 1px solid var(--rule-night);
       }
 
-      header {
-        padding-block: 24px;
-        border-bottom: 1px solid var(--border);
-      }
-
-      .nav-row {
+      .nav-bar {
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+
+      .brand-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 11px;
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 1.125rem;
+        letter-spacing: -0.02em;
+      }
+
+      .nav-list {
+        display: flex;
+        align-items: center;
+        gap: 26px;
+        list-style: none;
+        padding: 0;
+        flex-wrap: wrap;
+      }
+
+      .nav-list a {
+        text-decoration: none;
+        font-size: 0.9375rem;
+        font-weight: 500;
+        color: var(--muted-night);
+        transition: color 140ms ease;
+      }
+
+      .nav-list a:hover { color: var(--ink-night); }
+
+      .nav-dl {
+        padding: 8px 15px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.12);
+        color: var(--mint) !important;
+        border: 1px solid rgba(52, 211, 153, 0.32);
+      }
+
+      .nav-dl:hover {
+        background: rgba(52, 211, 153, 0.2);
+      }
+
+      /* First Viewport: Asymmetric Desktop Stage */
+      .hero-band {
+        position: relative;
+        padding-top: 56px;
+        padding-bottom: 84px;
+        background: var(--bg-night);
+      }
+
+      .hero-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr);
+        gap: clamp(32px, 5vw, 72px);
+        align-items: center;
+      }
+
+      @media (max-width: 940px) {
+        .hero-grid {
+          grid-template-columns: 1fr;
+          gap: 44px;
+        }
+      }
+
+      .hero-copy, .stage-shell, .spec-intro, .ledger, .cli-copy, .terminal {
+        min-width: 0;
+      }
+
+      .hero-copy h1 {
+        font-size: clamp(2.25rem, 1.3rem + 3vw, 3.65rem);
+        font-weight: 700;
+        line-height: 1.05;
+        letter-spacing: -0.032em;
+        text-wrap: balance;
+        max-width: 14ch;
+      }
+
+      .hero-lead {
+        margin-top: 22px;
+        font-size: 1.125rem;
+        color: var(--muted-night);
+        max-width: 46ch;
+        text-wrap: pretty;
+      }
+
+      .hero-actions {
+        margin-top: 30px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .btn-primary, .btn-ghost {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 46px;
+        padding: 11px 20px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 0.95rem;
+        text-decoration: none;
+        transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms ease, border-color 150ms ease;
+      }
+
+      .btn-primary {
+        background: var(--mint);
+        color: #05261e;
+      }
+
+      .btn-primary:hover {
+        background: #4ce0aa;
+        transform: translateY(-1px);
+      }
+
+      .btn-ghost {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--rule-night);
+        color: var(--ink-night);
+      }
+
+      .btn-ghost:hover {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(148, 163, 184, 0.36);
+      }
+
+      .btn-size {
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        font-weight: 500;
+        opacity: 0.78;
+      }
+
+      .demo-cmd {
+        margin-top: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 10px 8px 14px;
+        border-radius: 9px;
+        background: rgba(14, 19, 31, 0.86);
+        border: 1px solid var(--rule-night);
+        width: fit-content;
+        max-width: 100%;
+        min-width: 0;
+      }
+
+      .demo-cmd code {
+        font-family: var(--font-mono);
+        font-size: 0.82rem;
+        color: #cbd5e1;
+        min-width: 0;
+        flex: 1 1 auto;
+        overflow-x: auto;
+        white-space: nowrap;
+        scrollbar-width: none;
+      }
+
+      .demo-cmd code::-webkit-scrollbar {
+        display: none;
+      }
+
+      .copy-btn {
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid var(--rule-night);
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--ink-night);
+        flex-shrink: 0;
+      }
+
+      .copy-btn:hover { background: rgba(255, 255, 255, 0.14); }
+
+      .hero-facts {
+        margin-top: 28px;
+        padding-top: 20px;
+        border-top: 1px solid var(--rule-night);
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, max-content));
+        gap: 24px 28px;
+      }
+
+      @media (max-width: 600px) {
+        .hero-facts {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px 20px;
+        }
+      }
+
+      .fact-item dt {
+        font-size: 0.8rem;
+        color: var(--muted-night);
+      }
+
+      .fact-item dd {
+        margin: 2px 0 0;
+        font-family: var(--font-mono);
+        font-size: 0.96rem;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* Desktop Wallpaper Stage (solid tonal surface shifts with theme) */
+      .stage-shell {
+        position: relative;
+        padding: 40px 28px 20px;
+        border-radius: 26px;
+        background-color: var(--stage-surface, #0e1422);
+        transition: background-color 240ms ease;
+      }
+
+      @media (max-width: 480px) {
+        .stage-shell {
+          padding: 18px 12px 16px;
+        }
+      }
+
+      /* Live Interactive ScreenSense Widget Replica */
+      .ss-widget {
+        --w-bg: #0f131d;
+        --w-surface: #181d2c;
+        --w-surface-alt: #1f2638;
+        --w-border: rgba(148, 163, 184, 0.18);
+        --w-ink: #f8fafc;
+        --w-muted: #94a3b8;
+        --w-accent: #60a5fa;
+        --w-audio: #c084fc;
+        --w-active: #34d399;
+        --w-amber: #fbbf24;
+        --w-ring-track: rgba(255, 255, 255, 0.08);
+
+        width: min(426px, 100%);
+        margin-inline: auto;
+        background: var(--w-bg);
+        color: var(--w-ink);
+        border: 1px solid var(--w-border);
+        border-radius: 22px;
+        padding: 16px;
+        box-shadow: 0 28px 64px rgba(0, 0, 0, 0.6);
+        transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
+      }
+
+      .ss-widget[data-theme="emerald"] {
+        --w-bg: #0b1614;
+        --w-surface: #12221f;
+        --w-surface-alt: #182c28;
+        --w-border: rgba(52, 211, 153, 0.2);
+        --w-ink: #ecfdf5;
+        --w-muted: #86b3a6;
+        --w-accent: #34d399;
+        --w-audio: #67e8f9;
+        --w-active: #34d399;
+      }
+
+      .ss-widget[data-theme="sunset"] {
+        --w-bg: #1a1119;
+        --w-surface: #261925;
+        --w-surface-alt: #312130;
+        --w-border: rgba(251, 146, 60, 0.22);
+        --w-ink: #fff7ed;
+        --w-muted: #c6a2b2;
+        --w-accent: #fb923c;
+        --w-audio: #f472b6;
+        --w-active: #4ade80;
+      }
+
+      .ss-widget[data-theme="frost"] {
+        --w-bg: #f3f6fb;
+        --w-surface: #ffffff;
+        --w-surface-alt: #e9eef6;
+        --w-border: rgba(15, 23, 42, 0.12);
+        --w-ink: #0f172a;
+        --w-muted: #5e6c84;
+        --w-accent: #2563eb;
+        --w-audio: #7c3aed;
+        --w-active: #10b981;
+        --w-amber: #b45309;
+        --w-ring-track: rgba(15, 23, 42, 0.08);
+        box-shadow: 0 24px 56px rgba(2, 6, 23, 0.35);
+      }
+
+      .w-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .w-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--w-surface);
+        border: 1px solid var(--w-border);
+        font-size: 0.78rem;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .w-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--w-active);
+      }
+
+      .w-controls {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .w-chip-btn {
+        background: var(--w-surface);
+        border: 1px solid var(--w-border);
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 0.74rem;
+        color: var(--w-muted);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+
+      .w-chip-btn.accent {
+        color: var(--w-accent);
+        font-weight: 600;
+      }
+
+      .w-body {
+        margin-top: 13px;
+        display: grid;
+        grid-template-columns: 148px minmax(0, 1fr);
+        gap: 12px;
+        align-items: center;
+      }
+
+      @media (max-width: 440px) {
+        .w-body {
+          grid-template-columns: 1fr;
+          justify-items: center;
+        }
+        .w-legend { width: 100%; }
+      }
+
+      .w-ring-wrap {
+        position: relative;
+        width: 146px;
+        height: 146px;
+      }
+
+      .w-ring-svg {
+        width: 146px;
+        height: 146px;
+        transform: rotate(-90deg);
+      }
+
+      .w-arc {
+        transition: opacity 150ms ease, stroke-width 150ms ease;
+      }
+
+      .w-ring-center {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        pointer-events: none;
+      }
+
+      .w-ring-kicker {
+        font-size: 0.69rem;
+        letter-spacing: 0.06em;
+        color: var(--w-muted);
+      }
+
+      .w-ring-time {
+        font-size: 1.25rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.15;
+      }
+
+      .w-ring-goal {
+        font-size: 0.7rem;
+        color: var(--w-muted);
+      }
+
+      .w-legend {
+        padding: 4px 2px;
+        display: grid;
+        gap: 5px;
+      }
+
+      .w-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 2px 4px;
+        border-radius: 6px;
+        font-size: 0.78rem;
+        transition: background-color 120ms ease;
+      }
+
+      .w-row:hover, .w-row.is-active {
+        background: var(--w-surface-alt);
+      }
+
+      .w-app {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+
+      .w-app-name {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .w-swatch {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .w-dur {
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        color: var(--w-muted);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+
+      .w-foot {
+        margin-top: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .w-audio-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--w-surface);
+        border: 1px solid var(--w-border);
+        font-size: 0.76rem;
+        color: var(--w-audio);
+      }
+
+      .w-break-cd {
+        font-size: 0.76rem;
+        color: var(--w-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .w-break-banner {
+        margin-top: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 10px;
+        border-radius: 11px;
+        background: var(--w-surface);
+        border: 1px solid var(--w-amber);
+        font-size: 0.76rem;
+      }
+
+      .w-break-msg {
+        color: var(--w-amber);
+        font-weight: 600;
+      }
+
+      .w-break-btns {
+        display: flex;
+        gap: 5px;
+      }
+
+      .w-mini-btn {
+        background: var(--w-surface-alt);
+        border: 1px solid var(--w-border);
+        border-radius: 7px;
+        padding: 2px 8px;
+        font-size: 0.72rem;
+        font-weight: 600;
+      }
+
+      .w-mini-btn.done { color: var(--w-active); }
+      .w-mini-btn.snooze { color: var(--w-muted); }
+
+      [hidden] { display: none !important; }
+
+      /* Stage interactive switcher bar */
+      .stage-toolbar {
+        margin-top: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .theme-pills {
+        display: inline-flex;
+        padding: 4px;
+        border-radius: 999px;
+        background: rgba(8, 11, 18, 0.75);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        gap: 2px;
+        flex-wrap: wrap;
+      }
+
+      .theme-pill {
+        border: 0;
+        background: transparent;
+        color: var(--muted-night);
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-size: 0.79rem;
+        font-weight: 600;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .theme-pill[aria-pressed="true"] {
+        background: #f8fafc;
+        color: #080b12;
+      }
+
+      .break-toggle {
+        border: 1px solid rgba(251, 191, 36, 0.34);
+        background: rgba(251, 191, 36, 0.10);
+        color: var(--amber);
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 0.79rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .break-toggle[aria-pressed="true"] {
+        background: var(--amber);
+        color: #1f1300;
+      }
+
+      /* Movement 2: Ruled Specification Ledger (no 4-card grid!) */
+      .spec-band {
+        padding-top: 84px;
+        padding-bottom: 92px;
+        border-top: 1px solid var(--rule-night);
+      }
+
+      .spec-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+        gap: clamp(32px, 6vw, 88px);
+        align-items: start;
+      }
+
+      @media (max-width: 860px) {
+        .spec-layout { grid-template-columns: 1fr; }
+      }
+
+      .spec-intro {
+        position: sticky;
+        top: 32px;
+      }
+
+      @media (max-width: 860px) {
+        .spec-intro { position: static; }
+      }
+
+      .spec-intro h2 {
+        font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.55rem);
+        font-weight: 700;
+        line-height: 1.12;
+        letter-spacing: -0.025em;
+        text-wrap: balance;
+      }
+
+      .spec-intro p {
+        margin-top: 16px;
+        color: var(--muted-night);
+        max-width: 40ch;
+        text-wrap: pretty;
+      }
+
+      .ledger-row {
+        padding-top: 24px;
+        padding-bottom: 24px;
+        border-top: 1px solid var(--rule-night);
+        display: grid;
+        grid-template-columns: minmax(150px, 0.42fr) minmax(0, 1fr);
+        gap: 18px;
+        align-items: baseline;
+      }
+
+      .ledger-row:last-child {
+        border-bottom: 1px solid var(--rule-night);
+      }
+
+      @media (max-width: 580px) {
+        .ledger-row { grid-template-columns: 1fr; gap: 6px; }
+      }
+
+      .ledger-row h3 {
+        font-size: 1.05rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .ledger-row p {
+        color: var(--muted-night);
+        font-size: 0.96rem;
+        text-wrap: pretty;
+      }
+
+      .ledger-row code {
+        font-family: var(--font-mono);
+        font-size: 0.85em;
+        color: #cbd5e1;
+      }
+
+      /* Movement 3: Warm Porcelain Showcase Band (Real App Captures) */
+      .day-band {
+        background: var(--bg-day);
+        color: var(--ink-day);
+        padding-top: 84px;
+        padding-bottom: 92px;
+      }
+
+      .day-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+        flex-wrap: wrap;
+        margin-bottom: 32px;
+      }
+
+      .day-head h2 {
+        font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.5rem);
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        line-height: 1.12;
+      }
+
+      .day-head p {
+        margin-top: 10px;
+        color: var(--muted-day);
+        max-width: 52ch;
+      }
+
+      .view-tabs {
+        display: inline-flex;
+        padding: 4px;
+        border-radius: 12px;
+        background: #e3e9f3;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+
+      .view-tab {
+        border: 0;
+        background: transparent;
+        color: var(--muted-day);
+        padding: 8px 15px;
+        border-radius: 9px;
+        font-size: 0.88rem;
+        font-weight: 600;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .view-tab[aria-selected="true"] {
+        background: var(--bg-day-surface);
+        color: var(--ink-day);
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      }
+
+      .showcase-plate {
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: 0 26px 64px rgba(15, 23, 42, 0.16);
+        background: #0b0f18;
+      }
+
+      .showcase-plate img {
+        width: 100%;
+        height: auto;
+      }
+
+      .showcase-caption {
+        margin-top: 16px;
+        display: flex;
         justify-content: space-between;
         gap: 16px;
         flex-wrap: wrap;
+        font-size: 0.92rem;
+        color: var(--muted-day);
       }
 
-      .brand {
-        display: flex;
+      /* Movement 4: CLI & Footer Close */
+      .cli-band {
+        background: var(--bg-night);
+        color: var(--ink-night);
+        padding-block: clamp(64px, 8vw, 100px) 40px;
+      }
+
+      .cli-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+        gap: clamp(28px, 5vw, 64px);
         align-items: center;
-        gap: 12px;
-        text-decoration: none;
-        color: var(--text);
+      }
+
+      @media (max-width: 860px) {
+        .cli-grid { grid-template-columns: 1fr; }
+      }
+
+      .cli-copy h2 {
+        font-size: clamp(1.65rem, 1.1rem + 1.6vw, 2.3rem);
         font-weight: 700;
-        font-size: 1.15rem;
-      }
-
-      .nav-links {
-        display: flex;
-        gap: 20px;
-        list-style: none;
-        padding: 0;
-      }
-
-      .nav-links a {
-        color: var(--muted);
-        text-decoration: none;
-        font-size: 0.95rem;
-        font-weight: 500;
-      }
-
-      .nav-links a:hover {
-        color: var(--text);
-      }
-
-      main section {
-        padding-block: 56px;
-      }
-
-      .hero {
-        display: grid;
-        gap: 24px;
-        text-align: center;
-        justify-items: center;
-      }
-
-      .hero h1 {
-        font-size: clamp(2rem, 4vw, 3.1rem);
-        line-height: 1.12;
         letter-spacing: -0.025em;
-        max-width: 18ch;
+        line-height: 1.15;
       }
 
-      .hero p {
-        color: var(--muted);
-        max-width: 60ch;
-        font-size: 1.1rem;
+      .cli-copy p {
+        margin-top: 14px;
+        color: var(--muted-night);
+        max-width: 44ch;
       }
 
-      .actions {
-        display: flex;
-        gap: 12px;
-        flex-wrap: wrap;
-        justify-content: center;
-      }
-
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 44px;
-        padding: 10px 20px;
-        border-radius: 10px;
-        font-weight: 600;
-        text-decoration: none;
-        border: 1px solid var(--border);
-        color: var(--text);
-        background: var(--surface);
-      }
-
-      .btn.primary {
-        background: var(--accent);
-        color: var(--accent-ink);
-        border-color: transparent;
-      }
-
-      .shot {
-        border-radius: 16px;
-        overflow: hidden;
-        border: 1px solid var(--border);
-        background: var(--surface);
-      }
-
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-        gap: 18px;
-        margin-top: 24px;
-      }
-
-      .card {
-        background: var(--surface);
-        border: 1px solid var(--border);
+      .terminal {
+        background: #0d121d;
+        border: 1px solid var(--rule-night);
         border-radius: 14px;
-        padding: 20px;
+        overflow: hidden;
+        box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45);
       }
 
-      .card h3 {
-        font-size: 1.05rem;
-        margin-bottom: 6px;
+      .terminal-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border-bottom: 1px solid var(--rule-night);
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: var(--muted-night);
       }
 
-      .card p {
-        color: var(--muted);
-        font-size: 0.95rem;
+      .terminal pre {
+        padding: 18px 20px;
+        font-family: var(--font-mono);
+        font-size: 0.84rem;
+        line-height: 1.65;
+        color: #cbd5e1;
+        overflow-x: auto;
       }
 
-      h2 {
-        font-size: 1.65rem;
-        letter-spacing: -0.015em;
-        margin-bottom: 12px;
-      }
+      .t-cmd { color: var(--mint); }
+      .t-dim { color: #94a3b8; }
 
-      .stack {
-        display: grid;
-        gap: 28px;
-      }
-
-      footer {
-        padding-block: 32px;
-        border-top: 1px solid var(--border);
-        color: var(--muted);
-        font-size: 0.9rem;
+      .site-footer {
+        margin-top: 64px;
+        padding-top: 26px;
+        border-top: 1px solid var(--rule-night);
         display: flex;
         justify-content: space-between;
+        align-items: center;
+        gap: 16px;
         flex-wrap: wrap;
-        gap: 12px;
+        font-size: 0.88rem;
+        color: var(--muted-night);
       }
 
-      footer a {
-        color: var(--text);
+      .footer-links {
+        display: flex;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+
+      .footer-links a {
+        text-decoration: none;
+      }
+
+      .footer-links a:hover {
+        color: var(--ink-night);
+        text-decoration: underline;
+        text-underline-offset: 4px;
       }
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="wrap nav-row">
-      <a class="brand" href="https://github.com/alwin2134/ScreenSense">
-        <img src="../assets/brand/logo-mark.svg" alt="" width="32" height="32">
+  <header class="site-header">
+    <div class="wrap nav-bar">
+      <a class="brand-link" href="https://github.com/alwin2134/ScreenSense">
+        <img src="../assets/brand/logo-mark.svg" alt="" width="30" height="30">
         <span>ScreenSense</span>
       </a>
       <nav aria-label="Primary">
-        <ul class="nav-links">
-          <li><a href="#features">Features</a></li>
-          <li><a href="#themes">Themes</a></li>
+        <ul class="nav-list">
+          <li><a href="#architecture">How it works</a></li>
           <li><a href="#insights">Insights</a></li>
-          <li><a href="https://github.com/alwin2134/ScreenSense/releases">Releases</a></li>
+          <li><a href="#cli">CLI</a></li>
+          <li><a href="https://github.com/alwin2134/ScreenSense">GitHub</a></li>
+          <li><a class="nav-dl" href="https://github.com/alwin2134/ScreenSense/releases/tag/v0.2.1">Download v0.2.1</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="hero">
-      <h1>Calm screen time &amp; eye-break widget for Windows</h1>
-      <p>Tracks active foreground applications separately from WASAPI background audio, reminds you to rest your eyes on unbroken stretches, and stores everything locally in SQLite.</p>
-      <div class="actions">
-        <a class="btn primary" href="https://github.com/alwin2134/ScreenSense/releases/latest">Download for Windows</a>
-        <a class="btn" href="https://github.com/alwin2134/ScreenSense">View Source on GitHub</a>
-      </div>
-      <div class="shot">
-        <img src="../assets/media/hero-desktop.png" alt="ScreenSense Insights window and desktop widget running on Windows" width="1600" height="920" fetchpriority="high">
+  <main>
+    <!-- Movement 1: First-Viewport Interactive Desktop Stage -->
+    <section class="hero-band">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1>See where your day went. Know when to look up.</h1>
+          <p class="hero-lead">
+            A native Rust desktop widget anchored to your Windows wallpaper. It tracks active apps separately from background music and reminds your eyes during long stretches, stored offline in one SQLite file.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn-primary" href="https://github.com/alwin2134/ScreenSense/releases/download/v0.2.1/ScreenSense-v0.2.1-windows-x64-setup.exe">
+              <span>Download Windows Installer</span>
+              <span class="btn-size">4.5 MiB</span>
+            </a>
+            <a class="btn-ghost" href="https://github.com/alwin2134/ScreenSense/releases/download/v0.2.1/ScreenSense-v0.2.1-windows-x64-portable.zip">
+              <span>Portable Zip</span>
+              <span class="btn-size">3.5 MiB</span>
+            </a>
+          </div>
+
+          <div class="demo-cmd">
+            <code id="demo-command">cargo run --release -- --demo --details</code>
+            <button type="button" class="copy-btn" id="copy-demo-btn">Copy</button>
+          </div>
+
+          <dl class="hero-facts">
+            <div class="fact-item">
+              <dt>Release binary</dt>
+              <dd>7.2 MiB</dd>
+            </div>
+            <div class="fact-item">
+              <dt>Cargo dependencies</dt>
+              <dd>6 crates</dd>
+            </div>
+            <div class="fact-item">
+              <dt>Outbound sockets</dt>
+              <dd>0</dd>
+            </div>
+            <div class="fact-item">
+              <dt>Target OS</dt>
+              <dd>Windows 10/11</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- Live Interactive Widget Stage -->
+        <div class="stage-shell" id="desktop-stage">
+          <div class="ss-widget" id="live-widget" data-theme="midnight" aria-label="Interactive ScreenSense desktop widget preview">
+            <div class="w-head">
+              <div class="w-pill">
+                <span class="w-dot" id="widget-dot"></span>
+                <span id="widget-status">VS Code, 18m</span>
+              </div>
+              <div class="w-controls">
+                <span class="w-chip-btn">Pause</span>
+                <span class="w-chip-btn">Move</span>
+                <a class="w-chip-btn accent" href="#insights">Insights ↗</a>
+              </div>
+            </div>
+
+            <div class="w-body">
+              <div class="w-ring-wrap">
+                <svg class="w-ring-svg" viewBox="0 0 138 138" aria-hidden="true">
+                  <circle cx="69" cy="69" r="56" fill="none" stroke="var(--w-ring-track)" stroke-width="14"/>
+                  <!-- Circumference = 2 * pi * 56 = 351.86 -->
+                  <circle class="w-arc" data-app="vscode" cx="69" cy="69" r="56" fill="none" stroke="#60a5fa" stroke-width="14" stroke-linecap="round" stroke-dasharray="144 352" stroke-dashoffset="0"/>
+                  <circle class="w-arc" data-app="chrome" cx="69" cy="69" r="56" fill="none" stroke="#34d399" stroke-width="14" stroke-linecap="round" stroke-dasharray="76 352" stroke-dashoffset="-154"/>
+                  <circle class="w-arc" data-app="wt" cx="69" cy="69" r="56" fill="none" stroke="#c084fc" stroke-width="14" stroke-linecap="round" stroke-dasharray="36 352" stroke-dashoffset="-240"/>
+                  <circle class="w-arc" data-app="figma" cx="69" cy="69" r="56" fill="none" stroke="#fbbf24" stroke-width="14" stroke-linecap="round" stroke-dasharray="24 352" stroke-dashoffset="-286"/>
+                  <circle class="w-arc" data-app="other" cx="69" cy="69" r="56" fill="none" stroke="#64748b" stroke-width="14" stroke-linecap="round" stroke-dasharray="20 352" stroke-dashoffset="-320"/>
+                  <!-- Inner daily goal ring (r=44 -> C=276.46, 59% = 163) -->
+                  <circle cx="69" cy="69" r="44" fill="none" stroke="#34d399" stroke-opacity="0.72" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="163 277"/>
+                </svg>
+                <div class="w-ring-center">
+                  <span class="w-ring-kicker" id="ring-kicker">TODAY</span>
+                  <span class="w-ring-time" id="ring-time">3h 31m</span>
+                  <span class="w-ring-goal" id="ring-goal">59% of 6h</span>
+                </div>
+              </div>
+
+              <div class="w-legend" id="widget-legend">
+                <div class="w-row" data-app="vscode" data-name="VS Code" data-dur="1h 34m" data-pct="45% of day">
+                  <span class="w-app"><span class="w-swatch" style="background:#60a5fa"></span><span class="w-app-name">VS Code</span></span>
+                  <span class="w-dur">1h 34m</span>
+                </div>
+                <div class="w-row" data-app="chrome" data-name="Google Chrome" data-dur="53m 00s" data-pct="25% of day">
+                  <span class="w-app"><span class="w-swatch" style="background:#34d399"></span><span class="w-app-name">Google Chrome</span></span>
+                  <span class="w-dur">53m 00s</span>
+                </div>
+                <div class="w-row" data-app="wt" data-name="Windows Terminal" data-dur="27m 00s" data-pct="13% of day">
+                  <span class="w-app"><span class="w-swatch" style="background:#c084fc"></span><span class="w-app-name">Windows Terminal</span></span>
+                  <span class="w-dur">27m 00s</span>
+                </div>
+                <div class="w-row" data-app="figma" data-name="Figma" data-dur="19m 00s" data-pct="9% of day">
+                  <span class="w-app"><span class="w-swatch" style="background:#fbbf24"></span><span class="w-app-name">Figma</span></span>
+                  <span class="w-dur">19m 00s</span>
+                </div>
+                <div class="w-row" data-app="other" data-name="Other" data-dur="18m 00s" data-pct="8% of day">
+                  <span class="w-app"><span class="w-swatch" style="background:#64748b"></span><span class="w-app-name">Other</span></span>
+                  <span class="w-dur">18m 00s</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="w-foot" id="w-foot-normal">
+              <span class="w-audio-pill">♫ Spotify</span>
+              <span class="w-break-cd">Break in 2m</span>
+            </div>
+
+            <div class="w-break-banner" id="w-foot-break" hidden>
+              <span class="w-break-msg">Rest eyes 20s, look 20 ft away</span>
+              <span class="w-break-btns">
+                <button type="button" class="w-mini-btn snooze" id="sim-snooze">+5m</button>
+                <button type="button" class="w-mini-btn done" id="sim-done">Done</button>
+              </span>
+            </div>
+          </div>
+
+          <div class="stage-toolbar">
+            <div class="theme-pills" role="group" aria-label="Preview widget theme">
+              <button type="button" class="theme-pill" data-set-theme="midnight" aria-pressed="true">Midnight</button>
+              <button type="button" class="theme-pill" data-set-theme="emerald" aria-pressed="false">Emerald</button>
+              <button type="button" class="theme-pill" data-set-theme="sunset" aria-pressed="false">Sunset</button>
+              <button type="button" class="theme-pill" data-set-theme="frost" aria-pressed="false">Frost</button>
+            </div>
+            <button type="button" class="break-toggle" id="toggle-break-btn" aria-pressed="false">Preview 20-20-20 nudge</button>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section id="features">
-      <h2>Built for focus, not surveillance</h2>
-      <div class="grid">
-        <article class="card">
-          <h3>Desktop Wallpaper Layer</h3>
-          <p>Renders behind normal windows via PID-verified Progman ownership, hidden from Alt+Tab and the taskbar.</p>
-        </article>
-        <article class="card">
-          <h3>Audio Split via WASAPI</h3>
-          <p>Peak audio metering counts Spotify, YouTube Music, or VLC independently so listening never inflates screen hours.</p>
-        </article>
-        <article class="card">
-          <h3>20-20-20 Eye-Break Pulse</h3>
-          <p>Tracks continuous active stretches and shows a non-blocking break pill with one-click Done or 5-minute snooze.</p>
-        </article>
-        <article class="card">
-          <h3>100% Local SQLite &amp; CSV</h3>
-          <p>Zero network sockets, zero accounts, zero telemetry. Browse any past date, ignore apps, or export full CSV history.</p>
-        </article>
+    <!-- Movement 2: Ruled Specification Ledger -->
+    <section class="spec-band" id="architecture">
+      <div class="wrap spec-layout">
+        <div class="spec-intro">
+          <h2>Built into Windows, not another browser tab.</h2>
+          <p>
+            No background HTTP server, no Electron shell, and no 100 MiB runtime. ScreenSense compiles to one native executable using direct Win32 and WASAPI calls.
+          </p>
+        </div>
+
+        <div class="ledger">
+          <article class="ledger-row">
+            <h3>Wallpaper-layer attachment</h3>
+            <p>
+              Locates its own window handle by process ID via <code>EnumWindows</code>, attaches beneath desktop windows under <code>Progman</code> as a <code>WS_EX_TOOLWINDOW</code>, hides from Alt+Tab and the taskbar, and validates saved coordinates across connected monitor work areas.
+            </p>
+          </article>
+          <article class="ledger-row">
+            <h3>WASAPI audio separation</h3>
+            <p>
+              Polls <code>IAudioMeterInformation</code> peak levels so active listening in Spotify, YouTube Music, or VLC is logged in its own table rather than inflating active foreground screen time.
+            </p>
+          </article>
+          <article class="ledger-row">
+            <h3>20-20-20 stretch pacing</h3>
+            <p>
+              Counts unbroken active sessions using <code>GetLastInputInfo</code> idle detection and monotonic sleep/wake checks. Prompts gently inside the widget at 20m, 45m, or 60m without stealing focus from fullscreen games or calls.
+            </p>
+          </article>
+          <article class="ledger-row">
+            <h3>Local SQLite &amp; CSV control</h3>
+            <p>
+              Stores only executable names and daily seconds in <code>%LOCALAPPDATA%\screensense\usage.db</code>, never keystrokes, window titles, or URLs. Exclude noisy apps in one click or export full RFC-4180 CSV history anytime.
+            </p>
+          </article>
+        </div>
       </div>
     </section>
 
-    <section id="themes" class="stack">
-      <div>
-        <h2>Four built-in themes</h2>
-        <div class="shot">
-          <img src="../assets/media/widget-themes.png" alt="ScreenSense desktop widget in Midnight, Emerald, Sunset, and Frost themes" width="1600" height="480" loading="lazy">
+    <!-- Movement 3: Warm Porcelain Band with Real Compiled Screenshots -->
+    <section class="day-band" id="insights">
+      <div class="wrap">
+        <div class="day-head">
+          <div>
+            <h2>Real captures from the compiled app</h2>
+            <p>Every frame below was captured directly from <code>screensense.exe --demo</code> on Windows 11.</p>
+          </div>
+          <div class="view-tabs" role="tablist" aria-label="Application screenshots">
+            <button type="button" class="view-tab" role="tab" aria-selected="true" data-shot="desktop">Desktop + Today</button>
+            <button type="button" class="view-tab" role="tab" aria-selected="false" data-shot="tabs">Today, History &amp; Settings</button>
+            <button type="button" class="view-tab" role="tab" aria-selected="false" data-shot="themes">Four Themes</button>
+            <button type="button" class="view-tab" role="tab" aria-selected="false" data-shot="tour">Animated Tour</button>
+          </div>
+        </div>
+
+        <figure>
+          <div class="showcase-plate">
+            <img id="showcase-img" src="../assets/media/hero-desktop.png" alt="ScreenSense Insights Today tab alongside the Midnight desktop widget" width="1600" height="920">
+          </div>
+          <figcaption class="showcase-caption">
+            <span id="showcase-desc">Today view with daily goal progress, foreground app shares, background WASAPI audio, and the desktop widget.</span>
+            <span id="showcase-dims" style="font-family: var(--font-mono); font-size: 0.84rem;">1600 × 920 PNG</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Movement 4: Terminal CLI & Footer -->
+    <section class="cli-band" id="cli">
+      <div class="wrap cli-grid">
+        <div class="cli-copy">
+          <h2>Inspect today from PowerShell or export to CSV</h2>
+          <p>
+            Query daily totals in plain text or JSON, inspect a past date with <code>--date</code>, or verify all 9 offline unit tests in under a second with <code>cargo test</code>.
+          </p>
+        </div>
+
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span>PowerShell</span>
+            <span>screensense.exe v0.2.1</span>
+          </div>
+          <pre><code><span class="t-cmd">&gt; .\screensense.exe --demo --stats | Out-Host</span>
+ScreenSense (2026-12-17)
+  Screen time: 3h 31m
+  Audio time:  1h 25m
+
+Top apps:
+  VS Code                1h 34m
+  Google Chrome          53m 00s
+  Windows Terminal       27m 00s
+
+<span class="t-cmd">&gt; cargo test</span>
+<span class="t-dim">test result: ok. 9 passed; 0 failed; finished in 0.00s</span></code></pre>
         </div>
       </div>
-      <div id="insights">
-        <h2>Today, History, and Settings</h2>
-        <div class="shot">
-          <img src="../assets/media/insights-tabs.png" alt="ScreenSense Insights window showing Today, History, and Settings tabs" width="1600" height="740" loading="lazy">
+
+      <footer class="wrap site-footer">
+        <span>ScreenSense v0.2.1 · MIT License</span>
+        <div class="footer-links">
+          <a href="https://github.com/alwin2134/ScreenSense">Source</a>
+          <a href="https://github.com/alwin2134/ScreenSense/releases/tag/v0.2.1">Releases</a>
+          <a href="https://github.com/alwin2134/ScreenSense/blob/main/PRIVACY.md">Privacy Policy</a>
+          <a href="https://github.com/alwin2134/ScreenSense/blob/main/CONTRIBUTING.md">Contributing</a>
         </div>
-      </div>
+      </footer>
     </section>
   </main>
 
-  <footer class="wrap">
-    <span>MIT License · ScreenSense for Windows</span>
-    <span><a href="https://github.com/alwin2134/ScreenSense/blob/main/PRIVACY.md">Privacy Policy</a> · <a href="https://github.com/alwin2134/ScreenSense/blob/main/CONTRIBUTING.md">Contributing</a></span>
-  </footer>
+  <script>
+    (function () {
+      const stage = document.getElementById('desktop-stage');
+      const widget = document.getElementById('live-widget');
+      const stageThemes = {
+        midnight: '#0e1422',
+        emerald:  '#091a16',
+        sunset:   '#1c111b',
+        frost:    '#dce3ef'
+      };
+
+      const themeButtons = document.querySelectorAll('[data-set-theme]');
+      themeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const theme = btn.getAttribute('data-set-theme');
+          widget.setAttribute('data-theme', theme);
+          stage.style.setProperty('--stage-surface', stageThemes[theme]);
+          themeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        });
+      });
+
+      // Eye-break preview state
+      const toggleBreak = document.getElementById('toggle-break-btn');
+      const footNormal = document.getElementById('w-foot-normal');
+      const footBreak = document.getElementById('w-foot-break');
+      const statusLabel = document.getElementById('widget-status');
+      const statusDot = document.getElementById('widget-dot');
+
+      function setBreakState(active) {
+        footNormal.hidden = active;
+        footBreak.hidden = !active;
+        toggleBreak.setAttribute('aria-pressed', String(active));
+        statusLabel.textContent = active ? 'VS Code, 20m' : 'VS Code, 18m';
+        statusDot.style.background = active ? 'var(--w-amber)' : 'var(--w-active)';
+      }
+
+      toggleBreak.addEventListener('click', () => {
+        setBreakState(toggleBreak.getAttribute('aria-pressed') !== 'true');
+      });
+      document.getElementById('sim-done').addEventListener('click', () => setBreakState(false));
+      document.getElementById('sim-snooze').addEventListener('click', () => setBreakState(false));
+
+      // Interactive legend -> SVG ring highlight
+      const rows = document.querySelectorAll('.w-row');
+      const arcs = document.querySelectorAll('.w-arc');
+      const ringKicker = document.getElementById('ring-kicker');
+      const ringTime = document.getElementById('ring-time');
+      const ringGoal = document.getElementById('ring-goal');
+
+      function resetRing() {
+        ringKicker.textContent = 'TODAY';
+        ringTime.textContent = '3h 31m';
+        ringGoal.textContent = '59% of 6h';
+        arcs.forEach((a) => { a.style.opacity = '1'; });
+        rows.forEach((r) => r.classList.remove('is-active'));
+      }
+
+      rows.forEach((row) => {
+        row.addEventListener('mouseenter', () => {
+          const app = row.getAttribute('data-app');
+          ringKicker.textContent = row.getAttribute('data-name').toUpperCase();
+          ringTime.textContent = row.getAttribute('data-dur');
+          ringGoal.textContent = row.getAttribute('data-pct');
+          arcs.forEach((a) => {
+            a.style.opacity = a.getAttribute('data-app') === app ? '1' : '0.24';
+          });
+          row.classList.add('is-active');
+        });
+        row.addEventListener('mouseleave', resetRing);
+      });
+
+      // Showcase tabs
+      const shots = {
+        desktop: {
+          src: '../assets/media/hero-desktop.png',
+          alt: 'ScreenSense Insights Today tab alongside the Midnight desktop widget',
+          desc: 'Today view with daily goal progress, foreground app shares, background WASAPI audio, and the desktop widget.',
+          dims: '1600 × 920 PNG',
+          w: 1600,
+          h: 920
+        },
+        tabs: {
+          src: '../assets/media/insights-tabs.png',
+          alt: 'ScreenSense Insights window showing Today, History, and Settings tabs',
+          desc: 'Three tabs inside Insights: Today breakdown, History date browser with CSV export, and Settings.',
+          dims: '1600 × 740 PNG',
+          w: 1600,
+          h: 740
+        },
+        themes: {
+          src: '../assets/media/widget-themes.png',
+          alt: 'ScreenSense desktop widget in Midnight, Emerald, Sunset, and Frost themes',
+          desc: 'Four curated desktop themes: Midnight, Emerald, Sunset, and Frost.',
+          dims: '1600 × 480 PNG',
+          w: 1600,
+          h: 480
+        },
+        tour: {
+          src: '../assets/media/demo.gif',
+          alt: 'Animated walkthrough of ScreenSense themes and Insights tabs',
+          desc: 'Animated walkthrough across desktop widget themes and Insights tabs.',
+          dims: '1040 × 620 GIF',
+          w: 1040,
+          h: 620
+        }
+      };
+
+      const img = document.getElementById('showcase-img');
+      const desc = document.getElementById('showcase-desc');
+      const dims = document.getElementById('showcase-dims');
+      const tabs = document.querySelectorAll('[data-shot]');
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const s = shots[tab.getAttribute('data-shot')];
+          img.src = s.src;
+          img.alt = s.alt;
+          img.width = s.w;
+          img.height = s.h;
+          desc.textContent = s.desc;
+          dims.textContent = s.dims;
+          tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+        });
+      });
+
+      // Copy demo command
+      const copyBtn = document.getElementById('copy-demo-btn');
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById('demo-command').textContent);
+          copyBtn.textContent = 'Copied';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1600);
+        } catch (_) {}
+      });
+    })();
+  </script>
 </body>
 </html>
